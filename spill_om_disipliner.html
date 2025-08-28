@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="no">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>FiloFrenzy – 5 min, 90 spørsmål (proporsjonal randomisering)</title>
+<style>
+  :root{--bg:#f8fafc;--card:#fff;--text:#0f172a;--muted:#64748b;--border:#e2e8f0;}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);font-family:system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,Cantarell,Noto Sans,sans-serif;color:var(--text)}
+  .container{max-width:1100px;margin:24px auto;padding:0 16px}
+  .row{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px}
+  .card{background:var(--card);border:1px solid var(--border);border-radius:16px;box-shadow:0 1px 2px rgba(0,0,0,.06);padding:16px}
+  .btn{padding:10px 14px;border:1px solid var(--border);border-radius:12px;background:#fff;cursor:pointer}
+  .btn:active{transform:translateY(1px)}
+  .muted{color:var(--muted);font-size:14px}
+  .arena-wrap{border-radius:20px;border:1px solid var(--border);padding:10px;background:linear-gradient(135deg,#fff,#f8fafc);box-shadow:0 4px 12px rgba(0,0,0,.08)}
+  .arena{position:relative;width:880px;height:560px;background:#fff;border:1px solid var(--border);border-radius:16px;overflow:hidden;margin:auto}
+  .gridbg{position:absolute;inset:0;opacity:.4;background-image:linear-gradient(0deg, rgba(0,0,0,0.04) 1px, transparent 1px),linear-gradient(90deg, rgba(0,0,0,0.04) 1px, transparent 1px);background-size:24px 24px;pointer-events:none}
+  .banner{position:absolute;left:50%;transform:translateX(-50%);top:12px;max-width:88%;background:#0f172a;color:#fff;border-radius:12px;padding:8px 12px;box-shadow:0 6px 16px rgba(0,0,0,.25);font-size:14px;white-space:pre-wrap;text-align:center}
+  .avatar{position:absolute;width:28px;height:28px;border-radius:50%;background:#0f172a;color:#fff;display:flex;align-items:center;justify-content:center;font-size:14px;box-shadow:0 10px 18px rgba(0,0,0,.18);left:80px;top:80px}
+  /* Bottom ports container always inside frame */
+  .ports{position:absolute;left:16px;right:16px;bottom:16px;height:120px;display:grid;grid-template-columns:repeat(5,1fr);gap:14px}
+  .port{height:100%;border-radius:14px;border:2px solid transparent;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+  .port .title{font-weight:800;font-size:22px;line-height:1.1;margin:0 0 4px}
+  .port small{opacity:.75;font-size:12px;line-height:1}
+  .p-meta{background:#fecdd3;border-color:#fb7185}
+  .p-epi{background:#bae6fd;border-color:#38bdf8}
+  .p-eth{background:#bbf7d0;border-color:#34d399}
+  .p-aes{background:#fde68a;border-color:#f59e0b}
+  .p-log{background:#ddd6fe;border-color:#8b5cf6}
+  .blink-green{box-shadow:0 0 0 3px #10b981,0 0 12px 2px rgba(16,185,129,.6);animation:pulse .35s ease}
+  .blink-red{box-shadow:0 0 0 3px #ef4444,0 0 12px 2px rgba(239,68,68,.6);animation:pulse .35s ease}
+  .blink-blue{box-shadow:0 0 0 3px #3b82f6,0 0 12px 2px rgba(59,130,246,.6);animation:pulse .45s ease}
+  @keyframes pulse{0%{transform:scale(1)}50%{transform:scale(1.02)}100%{transform:scale(1)}}
+  .toast{position:absolute;left:50%;transform:translateX(-50%);bottom:150px;background:rgba(255,255,255,.95);border:1px solid var(--border);border-radius:12px;padding:8px 12px;font-size:14px;box-shadow:0 8px 18px rgba(0,0,0,.15);display:none}
+  .live{margin-top:8px;font-size:14px}
+</style>
+</head>
+<body>
+  <div class="container">
+    <header class="row" style="grid-template-columns:1fr;">
+      <div class="card" style="display:flex;align-items:center;justify-content:space-between">
+        <h1 style="margin:0;font-size:24px">FiloFrenzy</h1>
+        <div class="muted">Piltaster/WASD • <kbd>Mellomrom</kbd> i portal • <kbd>ESC</kbd> pause</div>
+      </div>
+    </header>
+
+    <section class="row">
+      <div class="card">
+        <div id="stats" class="muted" style="display:flex;gap:12px;flex-wrap:wrap">
+          <span>Poeng: <b id="score">0</b></span>
+          <span>Tid: <b id="time">300s</b></span>
+          <span>Kort i stokk: <b id="roundCount">0</b></span>
+          <span>Besvart: <b id="answered">0</b></span>
+        </div>
+        <div class="muted" style="margin-top:6px">Proporsjonal randomisering. Feilprioritering innen hver kategori.</div>
+      </div>
+      <div class="card" style="display:flex;align-items:center;justify-content:space-between">
+        <button id="startBtn" class="btn">Start spillet</button>
+        <button id="pauseBtn" class="btn" style="display:none">Pause</button>
+      </div>
+    </section>
+
+    <section class="arena-wrap">
+      <div class="arena" id="arena">
+        <div class="gridbg"></div>
+        <div class="banner" id="banner">Velkommen til FiloFrenzy
+<span class="muted" style="color:#cbd5e1">Trykk «Start spillet» for å begynne.</span></div>
+        <div class="avatar" id="avatar">🤔</div>
+        <!-- Portaler i egen grid som passer inn i rammen -->
+        <div class="ports" id="ports">
+          <div class="port p-meta" data-label="Metafysikk"><div class="title">Metafysikk</div><small>Gå inn og trykk mellomrom</small></div>
+          <div class="port p-epi" data-label="Epistemologi"><div class="title">Epistemologi</div><small>Gå inn og trykk mellomrom</small></div>
+          <div class="port p-eth" data-label="Etikk"><div class="title">Etikk</div><small>Gå inn og trykk mellomrom</small></div>
+          <div class="port p-aes" data-label="Estetikk"><div class="title">Estetikk</div><small>Gå inn og trykk mellomrom</small></div>
+          <div class="port p-log" data-label="Logikk"><div class="title">Logikk</div><small>Gå inn og trykk mellomrom</small></div>
+        </div>
+        <div class="toast" id="toast"></div>
+      </div>
+    </section>
+
+    <section class="card live" id="liveBox" style="display:none"></section>
+  </div>
+
+<script>
+// ---------- Konstanter ----------
+const DISC = ["Metafysikk","Epistemologi","Etikk","Estetikk","Logikk"];
+const TIME_LIMIT=300;
+
+// ---------- Spørsmål (90) ----------
+const META=[
+  {t:"Hva vil det si at noe eksisterer?",d:"Metafysikk",w:"Spør om hva som finnes og hva det betyr å være."},
+  {t:"Har vi fri vilje, eller er alt bestemt?",d:"Metafysikk",w:"Determinisme og menneskets natur."},
+  {t:"Er personer det samme som kroppene sine?",d:"Metafysikk",w:"Identitet over tid og kropp/sinn."},
+  {t:"Hva er tid?",d:"Metafysikk",w:"Tidens natur."},
+  {t:"Er sinnet noe annet enn hjernen?",d:"Metafysikk",w:"Dualisme vs. fysikalisme."},
+  {t:"Forandrer du deg til å bli et nytt menneske når du vokser opp?",d:"Metafysikk",w:"Personlig forandring."},
+  {t:"Hva gjør deg til den samme personen i dag som i går?",d:"Metafysikk",w:"Identitet over tid."},
+  {t:"Er tid virkelig, eller bare noe vi mennesker har funnet på?",d:"Metafysikk",w:"Tid som virkelig vs. konstruert."},
+  {t:"Kan et dataspillunivers være like virkelig som vår verden?",d:"Metafysikk",w:"Virkelighet og simulering."},
+  {t:"Er døden slutten på alt?",d:"Metafysikk",w:"Eksistens etter døden."},
+  {t:"Er fremtiden allerede bestemt, eller er den åpen?",d:"Metafysikk",w:"Determinisme vs. åpen fremtid."},
+  {t:"Er tall bare symboler, eller finnes de på ordentlig?",d:"Metafysikk",w:"Abstrakte objekter."},
+  {t:"Har naturen en mening i seg selv, eller gir vi den mening?",d:"Metafysikk",w:"Mening i naturen."},
+  {t:"Kan to ting være helt like, eller er alt unikt?",d:"Metafysikk",w:"Likhet vs. unikhet."},
+  {t:"Finnes Gud?",d:"Metafysikk",w:"Spør om Guds eksistens er del av virkeligheten."},
+  {t:"Kan det finnes mer enn én Gud?",d:"Metafysikk",w:"Monoteisme vs. polyteisme."},
+  {t:"Kan sjelen eksistere uten kroppen?",d:"Metafysikk",w:"Sjel–kropp-spørsmålet."},
+  {t:"Er mirakler mulige?",d:"Metafysikk",w:"Bryter mirakler naturlover?"},
+  {t:"Kan universet ha oppstått uten noen årsak?",d:"Metafysikk",w:"Årsak og begynnelse."},
+];
+const EPI=[
+  {t:"Hvordan kan vi vite at noe er sant?",d:"Epistemologi",w:"Kunnskap og begrunnelse."},
+  {t:"Kan sansene våre lure oss?",d:"Epistemologi",w:"Skepsis til persepsjon."},
+  {t:"Hva skiller tro fra kunnskap?",d:"Epistemologi",w:"Tro vs. begrunnet sann tro."},
+  {t:"Når er en kilde troverdig?",d:"Epistemologi",w:"Kildekritikk."},
+  {t:"Hvordan kan vi vite at vi ikke drømmer?",d:"Epistemologi",w:"Skille drøm/virkelighet."},
+  {t:"Hvordan kan vi stole på minnene våre?",d:"Epistemologi",w:"Hukommelsens pålitelighet."},
+  {t:"Kan vi være helt sikre på noe som helst?",d:"Epistemologi",w:"Sikkerhet og tvil."},
+  {t:"Hvordan kan vi vite at andre mennesker også har tanker og følelser?",d:"Epistemologi",w:"Andre sinn."},
+  {t:"Er erfaring den beste måten å lære på?",d:"Epistemologi",w:"Erfaring vs. teori."},
+  {t:"Kan bøker eller filmer lære oss sannheter om livet?",d:"Epistemologi",w:"Kunnskap fra fortellinger."},
+  {t:"Hvordan vet vi at jorda er rund?",d:"Epistemologi",w:"Evidens og forklaring."},
+  {t:"Hva gjør vitenskap forskjellig fra mening?",d:"Epistemologi",w:"Metode vs. synsing."},
+  {t:"Når bør vi tvile på det vi leser på internett?",d:"Epistemologi",w:"Kritisk lesing."},
+  {t:"Kan vi vite hva som skjer etter døden?",d:"Epistemologi",w:"Grenser for kunnskap."},
+  {t:"Hvordan vet vi at andre ikke bare later som når de føler smerte?",d:"Epistemologi",w:"Observasjon vs. opplevelse."},
+  {t:"Kan vi ha kunnskap uten å kunne forklare den?",d:"Epistemologi",w:"Taus kunnskap."},
+  {t:"Er det alltid lurt å stole på flertallet?",d:"Epistemologi",w:"Flertall vs. sannhet."},
+  {t:"Hvordan kan vi vite at fortiden har vært slik vi husker den?",d:"Epistemologi",w:"Historisk kunnskap."},
+  {t:"Kan man vite at Gud finnes eller ikke finnes?",d:"Epistemologi",w:"Teistisk/ateistisk kunnskap."},
+  {t:"Lærer vi mest av bøker eller erfaringer?",d:"Epistemologi",w:"Læringskilder."},
+];
+const ETH=[
+  {t:"Er det alltid galt å lyve?",d:"Etikk",w:"Regler og unntak."},
+  {t:"Bør rike land hjelpe fattige land?",d:"Etikk",w:"Global rettferdighet."},
+  {t:"Har dyr moralske rettigheter?",d:"Etikk",w:"Moralstatus for dyr."},
+  {t:"Hva gjør en handling riktig?",d:"Etikk",w:"Konsekvenser, plikter, dyder."},
+  {t:"Er det riktig å bryte en lov som er urettferdig?",d:"Etikk",w:"Sivil ulydighet."},
+  {t:"Bør vi alltid holde løfter?",d:"Etikk",w:"Plikt og tillit."},
+  {t:"Har vi ansvar for klimaet?",d:"Etikk",w:"Tverrgenerasjonsplikt."},
+  {t:"Er det rett å spise kjøtt?",d:"Etikk",w:"Dyrevelferd og behov."},
+  {t:"Hva skylder vi venner kontra fremmede?",d:"Etikk",w:"Nærhet vs. upartiskhet."},
+  {t:"Bør vi dele det vi eier mer rettferdig?",d:"Etikk",w:"Fordeling og rettferdighet."},
+  {t:"Bør vi gi mer til veldedighet?",d:"Etikk",w:"Giverplikt og prioritering."},
+  {t:"Har framtidige mennesker rettigheter?",d:"Etikk",w:"Fremtidige generasjoner."},
+  {t:"Er humor alltid lov?",d:"Etikk",w:"Ytringsfrihet og hensyn."},
+  {t:"Hva er et godt menneske?",d:"Etikk",w:"Dyd og karakter."},
+  {t:"Kan en handling være rett selv om den føles feil?",d:"Etikk",w:"Magefølelse vs. prinsipper."},
+  {t:"Er intensjon viktigere enn resultat?",d:"Etikk",w:"Motiv vs. konsekvens."},
+  {t:"Er det riktig å bruke teknologi som kan skade naturen?",d:"Etikk",w:"Teknologi og ansvar."},
+  {t:"Bør vi alltid følge regler?",d:"Etikk",w:"Regler vs. unntak."},
+  {t:"Er det alltid rett å hjelpe noen i nød, selv om det er farlig for deg selv?",d:"Etikk",w:"Egen risiko vs. plikt."},
+  {t:"Må man ofre noe for å være et godt menneske?",d:"Etikk",w:"Oppofrelse og moral."},
+];
+const AEST=[
+  {t:"Hva gjør et kunstverk godt?",d:"Estetikk",w:"Estetisk verdi."},
+  {t:"Må kunst ha et budskap?",d:"Estetikk",w:"Formål og tolkning."},
+  {t:"Kan noe være vakkert uten å være fint?",d:"Estetikk",w:"Smak vs. verdi."},
+  {t:"Er «skjønnhet» i tingen eller i oss?",d:"Estetikk",w:"Objektiv vs. subjektiv verdi."},
+  {t:"Kan kunst være umoralsk men god?",d:"Estetikk",w:"Etikk og kunst."},
+  {t:"Er graffiti kunst?",d:"Estetikk",w:"Institusjonell teori."},
+  {t:"Hva skiller kunst fra design?",d:"Estetikk",w:"Funksjon vs. uttrykk."},
+  {t:"Kan AI lage kunst?",d:"Estetikk",w:"Skaper-intensjon og verk."},
+  {t:"Kan natur være kunst?",d:"Estetikk",w:"Naturopplevelse vs. kunst."},
+  {t:"Må kunst være original for å være verdifull?",d:"Estetikk",w:"Originalitet og kopier."},
+  {t:"Er publikum med på å skape kunsten?",d:"Estetikk",w:"Resepsjon."},
+  {t:"Kan kunst forandre oss som mennesker?",d:"Estetikk",w:"Dannelse og påvirkning."},
+  {t:"Er alle meninger om kunst like mye verdt?",d:"Estetikk",w:"Smak og begrunnelse."},
+  {t:"Kan reklame være kunst?",d:"Estetikk",w:"Grenser for kunst."},
+  {t:"Bør kunst være vakker for å kalles kunst?",d:"Estetikk",w:"Skjønnhet og kunststatus."},
+  {t:"Er det kunst hvis ingen ser på det?",d:"Estetikk",w:"Publikum og verdi."},
+  {t:"Er mote en form for kunst?",d:"Estetikk",w:"Kunstformer."},
+  {t:"Kan dataspill være kunst?",d:"Estetikk",w:"Interaktive medier."},
+  {t:"Er det kunst å lage god mat?",d:"Estetikk",w:"Kulinarisk kunst."},
+  {t:"Er kunst viktig for samfunnet?",d:"Estetikk",w:"Kunstens rolle."},
+];
+const LOG=[
+  {t:"Hva er en motsigelse?",d:"Logikk",w:"To påstander som ikke kan være sanne samtidig."},
+  {t:"Hvis alle A er B, og alle B er C, er alle A C?",d:"Logikk",w:"Klassisk syllogisme."},
+  {t:"Stemmer dette: Alle mennesker er dødelige. Sokrates er et menneske. Derfor er Sokrates dødelig.",d:"Logikk",w:"Gyldig syllogisme."},
+  {t:"Stemmer dette: Alle hunder kan fly. Fido er en hund. Derfor kan Fido fly.",d:"Logikk",w:"Gyldig form, falske premisser – formen er gyldig, men premissene er usanne."},
+  {t:"Stemmer dette: Noen elever liker fotball. Ola er elev. Derfor liker Ola fotball.",d:"Logikk",w:"Ugyldig – fra 'noen' følger ikke at en bestemt gjør det."},
+  {t:"Stemmer dette: Hvis det regner, blir bakken våt. Det regner. Derfor blir bakken våt.",d:"Logikk",w:"Gyldig modus ponens."},
+  {t:"Stemmer dette: Hvis du leser, lærer du alltid noe. Du lærte ingenting. Derfor leste du ikke.",d:"Logikk",w:"Ugyldig – bekrefter konsekventen motsatt vei."},
+  {t:"Er dette en god slutning: Alle fugler har vinger. Pingviner er fugler. Derfor har pingviner vinger.",d:"Logikk",w:"Gyldig, selv om de ikke kan fly."},
+  {t:"Er dette en god slutning: Ingen mennesker er roboter. Alle lærere er mennesker. Derfor er ingen lærere roboter.",d:"Logikk",w:"Gyldig syllogisme."},
+  {t:"Er dette en god slutning: Alle som trener blir sterke. Kari er sterk. Derfor trener Kari.",d:"Logikk",w:"Ugyldig – bekrefter konsekventen."},
+];
+
+// ---------- Hjelpere ----------
+const $ = sel => document.querySelector(sel);
+const arena = $("#arena"), banner=$("#banner"), avatar=$("#avatar"), toast=$("#toast");
+const startBtn=$("#startBtn"), pauseBtn=$("#pauseBtn");
+const scoreEl=$("#score"), timeEl=$("#time"), roundEl=$("#roundCount"), ansEl=$("#answered");
+const liveBox=$("#liveBox");
+const START_POS={x:80,y:80,size:28};
+const bounds={w:880,h:560};
+let started=false, paused=false;
+let player={...START_POS};
+let keys={};
+let wrongWeight={}; // tekst -> feil teller
+let deck=[];
+let idx=0, score=0, timeLeft=TIME_LIMIT, answered=0;
+let catStats={Metafysikk:{right:0,wrong:0},Epistemologi:{right:0,wrong:0},Etikk:{right:0,wrong:0},Estetikk:{right:0,wrong:0},Logikk:{right:0,wrong:0}};
+let raf=0, last=performance.now();
+let portalRects=[];
+
+function computePortals(){
+  const arenaRect = arena.getBoundingClientRect();
+  portalRects = [...document.querySelectorAll(".port")].map(el=>{
+    const r = el.getBoundingClientRect();
+    return {el,label:el.getAttribute("data-label")||el.textContent.trim(),x:r.left - arenaRect.left,y:r.top - arenaRect.top,w:r.width,h:r.height};
+  });
+}
+window.addEventListener("resize",computePortals);
+
+// Utilities
+function tEscape(s){ return s.replace(/[&<>]/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c])); }
+function isColliding(p,pt){ return p.x < pt.x+pt.w && p.x+START_POS.size > pt.x && p.y < pt.y+pt.h && p.y+START_POS.size > pt.y; }
+function toastShow(msg,ms=900){ toast.textContent=msg; toast.style.display="block"; setTimeout(()=>toast.style.display="none",ms); }
+
+// Lyd
+function beep({freq=520,duration=0.10,type="sine",volume=0.15}){
+  try{
+    const Ctx=window.AudioContext||window.webkitAudioContext; if(!Ctx) return;
+    const ctx=new Ctx(); const o=ctx.createOscillator(); const g=ctx.createGain();
+    o.type=type; o.frequency.value=freq; g.gain.value=volume; g.gain.setTargetAtTime(0, ctx.currentTime+duration*0.3, 0.05);
+    o.connect(g).connect(ctx.destination); o.start(); o.stop(ctx.currentTime+duration); o.onended=()=>ctx.close();
+  }catch{}
+}
+const playCorrect=()=>beep({freq:520,duration:0.09,type:"sine",volume:0.12});
+const playWrong=()=>beep({freq:180,duration:0.18,type:"sawtooth",volume:0.18});
+
+// Proporsjonal randomisering
+function buildProportionalDeck(weights){
+  const pools=[
+    {key:"Metafysikk", items:[...META], limit:20, idx:0},
+    {key:"Epistemologi", items:[...EPI], limit:20, idx:0},
+    {key:"Etikk", items:[...ETH], limit:20, idx:0},
+    {key:"Estetikk", items:[...AEST], limit:20, idx:0},
+    {key:"Logikk", items:[...LOG], limit:10, idx:0},
+  ];
+  for(const p of pools){
+    p.items.sort((a,b)=> ((weights[b.t]||0)-(weights[a.t]||0)) || (Math.random()-0.5));
+  }
+  const out=[]; const total=90;
+  while(out.length<total){
+    const available=pools.filter(p=>p.idx<p.limit);
+    if(!available.length) break;
+    const weightsArr=available.map(p=>{
+      const rem=p.limit-p.idx;
+      const wrongBoost=(weights[p.items[p.idx]?.t]||0);
+      return Math.max(0.001, rem + wrongBoost*1.2 + Math.random()*0.2);
+    });
+    const sum=weightsArr.reduce((a,b)=>a+b,0);
+    let r=Math.random()*sum, chosen=available[0];
+    for(let i=0;i<available.length;i++){ r-=weightsArr[i]; if(r<=0){ chosen=available[i]; break; } }
+    out.push(chosen.items[chosen.idx]); chosen.idx++;
+  }
+  return out;
+}
+
+// HUD/loop
+function updateHUD(){ scoreEl.textContent=score; ansEl.textContent=answered; roundEl.textContent=`${Math.min(idx+1,deck.length)}/${deck.length}`; }
+function loop(t){
+  const dt=Math.min((t-last)/1000,0.05); last=t;
+  if(started && !paused){
+    let dx=0,dy=0;
+    if(keys.ArrowLeft||keys.a||keys.A) dx-=1;
+    if(keys.ArrowRight||keys.d||keys.D) dx+=1;
+    if(keys.ArrowUp||keys.w||keys.W) dy-=1;
+    if(keys.ArrowDown||keys.s||keys.S) dy+=1;
+    const len=Math.hypot(dx,dy)||1;
+    player.x=Math.max(8,Math.min(player.x+(dx/len)*240*dt,bounds.w-START_POS.size-8));
+    player.y=Math.max(8,Math.min(player.y+(dy/len)*240*dt,bounds.h-START_POS.size-8));
+    avatar.style.left=player.x+"px"; avatar.style.top=player.y+"px";
+  }
+  requestAnimationFrame(loop);
+}
+
+// Timer
+let timer=null;
+function startTimer(){
+  if(timer) clearInterval(timer);
+  timeLeft=TIME_LIMIT; timeEl.textContent=timeLeft+"s";
+  timer=setInterval(()=>{
+    if(!started||paused) return;
+    timeLeft--; timeEl.textContent=timeLeft+"s";
+    if(timeLeft<=0){ clearInterval(timer); endByTime(); }
+  },1000);
+}
+
+// Kontroller
+startBtn.onclick=()=>{ if(!started){ resetGame(); }};
+pauseBtn.onclick=()=>{ paused=!paused; pauseBtn.textContent=paused?"Fortsett":"Pause"; banner.textContent=paused?"Pause":""; };
+
+function resetGame(){
+  deck=buildProportionalDeck(wrongWeight);
+  idx=0; score=0; answered=0; started=true; paused=false;
+  player={...START_POS}; avatar.style.left=player.x+"px"; avatar.style.top=player.y+"px";
+  updateHUD(); banner.textContent=""; pauseBtn.style.display="inline-block"; startTimer();
+  computePortals();
+  showCard(); liveBox.style.display="none"; toast.style.display="none";
+}
+
+function showCard(){
+  const c=deck[idx];
+  banner.innerHTML = `<div><div style="font-size:11px;color:#cbd5e1;letter-spacing:.06em;text-transform:uppercase">Sorter dette kortet</div><div style="font-size:15px;font-weight:600">${c?tEscape(c.t):""}</div></div>`;
+  updateHUD();
+}
+
+function inPortal(){
+  for(const pt of portalRects){ if(isColliding(player,pt)) return pt; } return null;
+}
+
+function blink(label,cls,dur=350){
+  const node=[...document.querySelectorAll(".port")].find(n=>(n.getAttribute("data-label")||n.textContent.trim())===label);
+  if(!node) return;
+  node.classList.add(cls);
+  setTimeout(()=>node.classList.remove(cls),dur);
+}
+
+function submitAnswer(label){
+  const c=deck[idx]; const correct=(c.d===label);
+  if(correct){
+    blink(label,"blink-green");
+    playCorrect();
+    catStats[c.d].right++;
+    score+=100;
+    liveBox.style.display="block";
+    liveBox.textContent=`Riktig: ${c.w||""}`;
+  }else{
+    blink(label,"blink-red");
+    blink(c.d,"blink-blue",450);
+    playWrong();
+    catStats[c.d].wrong++;
+    wrongWeight[c.t]=(wrongWeight[c.t]||0)+1;
+    liveBox.style.display="block";
+    liveBox.textContent=`Ikke helt: Riktig kategori er ${c.d}. ${c.w?("Hint: "+c.w):""}`;
+    toastShow("Feil portal");
+  }
+  answered++; updateHUD();
+  player={...START_POS}; avatar.style.left=player.x+"px"; avatar.style.top=player.y+"px";
+  idx++;
+  if(idx>=deck.length){
+    deck=buildProportionalDeck(wrongWeight);
+    idx=0;
+  }
+  showCard();
+}
+
+function makeSummary(){
+  const entries=Object.entries(catStats);
+  const strengths=entries.filter(([k,v])=>v.right>0).sort((a,b)=>b[1].right-a[1].right).map(([k])=>k);
+  const weaknesses=entries.filter(([k,v])=>v.wrong>0).sort((a,b)=>b[1].wrong-a[1].wrong).map(([k])=>k);
+  const finalStrengths=strengths.slice(0,2);
+  const finalWeaknesses=weaknesses.filter(k=>!finalStrengths.includes(k)).slice(0,2);
+  const sText = finalStrengths.length ? finalStrengths.join(" og ") : "—";
+  const wText = finalWeaknesses.length ? finalWeaknesses.join(" og ") : "—";
+  return `Du har fullført oppgaven. Ta skjermbilde av denne skjermen og lever i Classroom!
+
+Her er en oppsummering av spillet ditt:
+- Du har plassert ${answered} forskjellige spørsmål i en kategori!
+- Du har god kontroll på følgende ting i dette emnet: ${sText}.
+- Du bør øve videre på følgende ting: ${wText}.`;
+}
+
+function endByTime(){
+  started=false; pauseBtn.style.display="none";
+  banner.innerHTML = `<div style="white-space:pre-wrap;font-size:14px">${makeSummary()}</div>`;
+}
+
+// Tastatur
+window.addEventListener("keydown",e=>{
+  if(["ArrowUp","ArrowDown","ArrowLeft","ArrowRight"," ","w","a","s","d","W","A","S","D"].includes(e.key)) e.preventDefault();
+  keys[e.key]=true;
+  if(e.key===" " && started && !paused){
+    const pt=inPortal();
+    if(!pt){ toastShow("Gå inn i en portal først."); return; }
+    submitAnswer(pt.label||pt.el?.textContent?.trim());
+  }
+});
+window.addEventListener("keyup",e=>keys[e.key]=false);
+
+// Start
+requestAnimationFrame(loop);
+computePortals();
+</script>
+</body>
+</html>
